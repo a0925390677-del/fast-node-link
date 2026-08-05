@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>HPE 企業數位特點挑戰賽</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; touch-action: none; }
+        body { 
+            background: #020617; 
+            color: #fff; 
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            justify-content: center; 
+            min-height: 100vh; 
+            overflow: hidden; 
+        }
+        #game-container { 
+            position: relative; 
+            width: 100%; 
+            max-width: 420px; 
+            height: 720px; 
+            background: #030712; 
+            border: 2px solid #01a982; 
+            border-radius: 20px; 
+            overflow: hidden; 
+            box-shadow: 0 0 35px rgba(1, 169, 130, 0.4); 
+        }
+        canvas { width: 100%; height: 100%; display: block; }
+        
+        .hud { 
+            position: absolute; 
+            top: 15px; left: 20px; right: 20px; 
+            display: flex; justify-content: space-between; 
+            font-weight: bold; font-size: 18px; 
+            pointer-events: none; z-index: 10; 
+        }
+        .hud-val { color: #01a982; text-shadow: 0 0 10px #01a982; }
+
+        /* HPE 官方 LOGO 標籤區域 */
+        .company-logo {
+            position: absolute;
+            top: 48px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 15;
+            pointer-events: none;
+            background: rgba(15, 23, 42, 0.85);
+            border: 1.5px solid #01a982;
+            padding: 6px 20px;
+            border-radius: 25px;
+            box-shadow: 0 0 15px rgba(1, 169, 130, 0.4);
+        }
+        .hpe-logo-text {
+            font-size: 20px;
+            font-weight: 900;
+            letter-spacing: 3px;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+        }
+        .hpe-green-e {
+            color: #01a982;
+            margin-left: 2px;
+            background: #01a982;
+            color: #0f172a;
+            padding: 0 4px;
+            border-radius: 2px;
+        }
+
+        .btn-action { 
+            position: absolute; 
+            bottom: 30px; left: 50%; 
+            transform: translateX(-50%); 
+            width: 85%; 
+            padding: 16px; 
+            border: none; border-radius: 30px; 
+            color: #fff; font-size: 18px; font-weight: bold; 
+            cursor: pointer; 
+            display: none; 
+            z-index: 20; 
+        }
+        .btn-action:active { transform: translateX(-50%) scale(0.95); }
+        
+        #result-modal { 
+            position: absolute; 
+            inset: 0; 
+            background: rgba(2, 6, 23, 0.95); 
+            display: flex; flex-direction: column; 
+            align-items: center; justify-content: center; 
+            padding: 30px; text-align: center; 
+            z-index: 100; display: none; 
+        }
+        #result-modal h2 { font-size: 30px; color: #01a982; text-shadow: 0 0 15px #01a982; margin-bottom: 5px; }
+        #result-modal .score { font-size: 42px; color: #ffb800; margin: 10px 0; font-weight: bold; text-shadow: 0 0 15px #ffb800; }
+        #result-modal .stats { text-align: left; width: 100%; background: rgba(15, 23, 42, 0.9); border: 1px solid #01a982; padding: 18px; border-radius: 15px; margin-bottom: 20px; line-height: 1.8; font-size: 15px;}
+        #result-modal button { width: 100%; padding: 16px; border-radius: 15px; border: none; background: #01a982; color: white; font-weight: bold; font-size: 18px; cursor: pointer; box-shadow: 0 0 20px #01a982; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="hud">
+        <div>時間: <span id="timer" class="hud-val">60</span>s</div>
+        <div>分數: <span id="score" class="hud-val">0</span></div>
+    </div>
+
+    <!-- 頂部 HPE 品牌 LOGO -->
+    <div class="company-logo">
+        <div class="hpe-logo-text">HP<span class="hpe-green-e">E</span></div>
+    </div>
+    
+    <canvas id="gameCanvas"></canvas>
+    <button id="actionBtn" class="btn-action">⚡ 瘋狂連點加速！</button>
+
+    <div id="result-modal">
+        <h2>挑戰完成！</h2>
+        <div id="rankText" style="color: #01a982; font-weight: bold; font-size: 20px;">評級計算中...</div>
+        <div class="score" id="finalScore">0 PTS</div>
+        <div class="stats">
+            🌐 網路建構：<span id="stat-network" style="color:#01a982;">0%</span><br>
+            ⚡ 最高頻寬：<span id="stat-speed" style="color:#ffb800;">0 Gbps</span><br>
+            🛡️ 資安防禦：<span id="stat-security" style="color:#ef4444;">未防禦</span><br>
+            🤖 AI 效能：<span id="stat-ai" style="color:#a855f7;">未啟動</span>
+        </div>
+        <button onclick="location.reload()">再玩一次 / 諮詢 HPE 專家</button>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const container = document.getElementById('game-container');
+const actionBtn = document.getElementById('actionBtn');
+
+canvas.width = container.clientWidth;
+canvas.height = container.clientHeight;
+
+let gameState = {
+    timeLeft: 60,
+    score: 0,
+    currentPhase: 1,
+    isGameOver: false,
+    
+    userStats: {
+        networkCoverage: 0,
+        maxClicks: 0,
+        virusCleared: 0,
+        virusMissed: 0,
+        aiTriggered: false
+    },
+    
+    bgParticles: [],
+    aiPulses: [],
+    shatterParticles: [],
+    
+    nodes: [],
+    isDrawing: false,
+    drawingPath: [],
+    currentTouchPos: null,
+    
+    packets: [],
+    viruses: [],
+    cpsGauge: 0
+};
+
+// 粒子初始化
+for (let i = 0; i < 25; i++) {
+    gameState.bgParticles.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        size: Math.random() * 2 + 1,
+        speed: Math.random() * 0.5 + 0.2
+    });
+}
+
+function initPhase(phase) {
+    gameState.currentPhase = phase;
+    
+    if (phase === 1) {
+        actionBtn.style.display = 'none';
+        
+        const cx = canvas.width * 0.5;
+        const cy = canvas.height * 0.53;
+        
+        // 第一關：配圖1風格 (中央 HPE 伺服器與青色火苗節點)
+        gameState.nodes = [
+            { id: 0, x: cx, y: cy - 65, type: 'server', connected: true }, // 中央 HPE 伺服器
+            { id: 1, x: cx - 110, y: cy - 130, type: 'flame', connected: false },
+            { id: 2, x: cx, y: cy - 150, type: 'flame', connected: false },
+            { id: 3, x: cx + 110, y: cy - 130, type: 'flame', connected: false },
+            { id: 4, x: cx - 120, y: cy - 20, type: 'flame', connected: false },
+            { id: 5, x: cx + 120, y: cy - 20, type: 'flame', connected: false },
+            { id: 6, x: cx - 110, y: cy + 80, type: 'flame', connected: false },
+            { id: 7, x: cx - 40, y: cy + 40, type: 'flame', connected: false },
+            { id: 8, x: cx + 40, y: cy + 40, type: 'flame', connected: false },
+            { id: 9, x: cx + 110, y: cy + 80, type: 'flame', connected: false },
+            { id: 10, x: cx - 50, y: cy + 125, type: 'flame', connected: false },
+            { id: 11, x: cx + 50, y: cy + 125, type: 'flame', connected: false },
+            { id: 12, x: cx, y: cy + 165, type: 'flame', connected: false }
+        ];
+        gameState.drawingPath = [{ x: cx, y: cy - 65 }];
+        
+    } else if (phase === 2) {
+        actionBtn.style.display = 'block';
+        actionBtn.innerText = '⚡ 瘋狂連點加速！';
+        actionBtn.style.background = 'linear-gradient(135deg, #01a982, #ffb800)';
+        actionBtn.style.boxShadow = '0 0 20px #01a982';
+        
+    } else if (phase === 3) {
+        actionBtn.style.display = 'none';
+        
+    } else if (phase === 4) {
+        actionBtn.style.display = 'none';
+        gameState.userStats.aiTriggered = true;
+    }
+}
+
+const timerInterval = setInterval(() => {
+    if (gameState.isGameOver) return;
+    
+    gameState.timeLeft--;
+    document.getElementById('timer').innerText = gameState.timeLeft;
+    
+    if (gameState.cpsGauge > 0) gameState.cpsGauge *= 0.82;
+
+    if (gameState.timeLeft === 45) initPhase(2);
+    else if (gameState.timeLeft === 30) initPhase(3);
+    else if (gameState.timeLeft === 15) initPhase(4);
+    else if (gameState.timeLeft <= 0) {
+        clearInterval(timerInterval);
+        endGame();
+    }
+}, 1000);
+
+function drawBackground() {
+    let grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    
+    if (gameState.currentPhase === 4) {
+        grad.addColorStop(0, '#120326');
+        grad.addColorStop(0.5, '#240847');
+        grad.addColorStop(1, '#080114');
+    } else {
+        grad.addColorStop(0, '#020612');
+        grad.addColorStop(0.5, '#080d21');
+        grad.addColorStop(1, '#020612');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = (gameState.currentPhase === 4) 
+        ? 'rgba(168, 85, 247, 0.15)' : 'rgba(1, 169, 130, 0.08)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < canvas.width; x += 30) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+    }
+    for (let y = 0; y < canvas.height; y += 30) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+    }
+
+    ctx.fillStyle = (gameState.currentPhase === 4) ? '#c084fc' : '#01a982';
+    gameState.bgParticles.forEach(p => {
+        p.y -= p.speed;
+        if (p.y < 0) p.y = canvas.height;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+    });
+}
+
+function drawFlameNode(x, y, isConnected) {
+    ctx.save();
+    ctx.translate(x, y);
+
+    ctx.fillStyle = isConnected ? '#0f172a' : '#090d16';
+    ctx.strokeStyle = isConnected ? '#01a982' : '#475569';
+    ctx.lineWidth = 2;
+    if (isConnected) {
+        ctx.shadowColor = '#01a982';
+        ctx.shadowBlur = 12;
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (isConnected) {
+        ctx.fillStyle = '#01a982';
+        ctx.shadowColor = '#01a982';
+        ctx.shadowBlur = 15;
+        ctx.beginPath();
+        ctx.arc(0, -2, 7, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    ctx.restore();
+}
+
+function triggerAiShieldPulse() {
+    let sx = canvas.width * 0.5, sy = canvas.height * 0.48;
+    gameState.aiPulses.push({ x: sx, y: sy, radius: 20, maxRadius: 220, alpha: 1 });
+
+    for (let p = 0; p < 15; p++) {
+        gameState.shatterParticles.push({
+            x: sx + (Math.random() - 0.5) * 100,
+            y: sy + (Math.random() - 0.5) * 100,
+            vx: (Math.random() - 0.5) * 8,
+            vy: (Math.random() - 0.5) * 8,
+            size: Math.random() * 5 + 2,
+            alpha: 1
+        });
+    }
+}
+
+function update() {
+    drawBackground();
+
+    // --- 第一關：符合主視覺圖一 (中央 HPE 品牌伺服器) ---
+    if (gameState.currentPhase === 1) {
+        const cx = canvas.width * 0.5;
+        const cy = canvas.height * 0.53;
+
+        if (gameState.drawingPath.length > 1) {
+            ctx.save();
+            ctx.strokeStyle = '#01a982';
+            ctx.lineWidth = 5;
+            ctx.shadowColor = '#01a982';
+            ctx.shadowBlur = 12;
+            ctx.beginPath();
+            ctx.moveTo(gameState.drawingPath[0].x, gameState.drawingPath[0].y);
+            for (let i = 1; i < gameState.drawingPath.length; i++) {
+                ctx.lineTo(gameState.drawingPath[i].x, gameState.drawingPath[i].y);
+            }
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        if (gameState.isDrawing && gameState.currentTouchPos) {
+            ctx.save();
+            ctx.fillStyle = '#01a982';
+            ctx.shadowColor = '#01a982';
+            ctx.shadowBlur = 15;
+            ctx.beginPath();
+            ctx.arc(gameState.currentTouchPos.x, gameState.currentTouchPos.y, 10, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        gameState.nodes.forEach(node => {
+            if (node.type === 'server') {
+                ctx.save();
+                ctx.fillStyle = '#0f172a';
+                ctx.strokeStyle = '#01a982';
+                ctx.lineWidth = 3;
+                ctx.shadowColor = '#01a982';
+                ctx.shadowBlur = 15;
+                ctx.fillRect(node.x - 32, node.y - 32, 64, 64);
+                ctx.strokeRect(node.x - 32, node.y - 32, 64, 64);
+                
+                ctx.fillStyle = '#01a982';
+                ctx.fillRect(node.x - 20, node.y - 20, 40, 6);
+                ctx.fillRect(node.x - 20, node.y - 6, 40, 6);
+                ctx.fillRect(node.x - 20, node.y + 8, 40, 6);
+
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 11px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('HPE', node.x, node.y + 44);
+                ctx.restore();
+            } else {
+                drawFlameNode(node.x, node.y, node.connected);
+            }
+        });
+
+        const connectedNodes = gameState.nodes.filter(n => n.connected).length;
+        gameState.userStats.networkCoverage = Math.round((connectedNodes / gameState.nodes.length) * 100);
+
+        if (gameState.nodes.every(n => n.connected)) {
+            gameState.score += 2000;
+            initPhase(2);
+        }
+
+    } else if (gameState.currentPhase === 2) {
+        // --- 第二關：符合主視覺圖二 ---
+        ctx.save();
+        let px1 = -20, py1 = canvas.height * 0.7;
+        let px2 = canvas.width + 20, py2 = canvas.height * 0.3;
+
+        let isBoosting = gameState.cpsGauge > 0.1;
+        let mainGlowColor = isBoosting ? '#ffb800' : '#01a982';
+        let innerPipeColor = isBoosting ? '#fef08a' : '#38bdf8';
+
+        ctx.strokeStyle = isBoosting ? 'rgba(255, 184, 0, 0.4)' : 'rgba(1, 169, 130, 0.25)';
+        ctx.lineWidth = 36;
+        ctx.beginPath(); ctx.moveTo(px1, py1); ctx.lineTo(px2, py2); ctx.stroke();
+
+        ctx.shadowColor = mainGlowColor;
+        ctx.shadowBlur = isBoosting ? 30 : 12;
+        ctx.strokeStyle = innerPipeColor;
+        ctx.lineWidth = 18;
+        ctx.beginPath(); ctx.moveTo(px1, py1); ctx.lineTo(px2, py2); ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        [0.3, 0.7].forEach(ratio => {
+            let rx = px1 + (px2 - px1) * ratio;
+            let ry = py1 + (py2 - py1) * ratio;
+            ctx.fillStyle = '#0f172a';
+            ctx.strokeStyle = mainGlowColor;
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(rx, ry, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        });
+        ctx.restore();
+
+        // 速度儀表板
+        ctx.save();
+        let gx = canvas.width - 70, gy = 125;
+        let radius = 38;
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.strokeStyle = mainGlowColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(gx, gy, radius + 8, Math.PI, 0); ctx.fill(); ctx.stroke();
+
+        let speedGrad = ctx.createLinearGradient(gx - radius, gy, gx + radius, gy);
+        speedGrad.addColorStop(0, '#10b981');
+        speedGrad.addColorStop(0.5, '#ffb800');
+        speedGrad.addColorStop(1, '#ef4444');
+
+        ctx.beginPath(); ctx.arc(gx, gy, radius, Math.PI, 0);
+        ctx.lineWidth = 6; ctx.strokeStyle = speedGrad; ctx.stroke();
+
+        let targetAngle = Math.PI + Math.min(1, gameState.cpsGauge / 10) * Math.PI;
+        ctx.translate(gx, gy);
+        ctx.rotate(targetAngle);
+        ctx.strokeStyle = '#ffffff';
+        ctx.shadowColor = '#ffb800'; ctx.shadowBlur = 10;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(radius - 6, 0); ctx.stroke();
+        ctx.restore();
+
+    } else if (gameState.currentPhase === 3) {
+        // --- 第三關：符合主視覺圖三 ---
+        let pipeY = canvas.height * 0.5;
+
+        ctx.save();
+        ctx.shadowColor = '#01a982'; ctx.shadowBlur = 20;
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 22;
+        ctx.beginPath();
+        ctx.moveTo(-20, pipeY); ctx.lineTo(canvas.width + 20, pipeY); ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#01a982'; ctx.lineWidth = 3;
+        ctx.fillRect(40, pipeY - 20, 24, 40); ctx.strokeRect(40, pipeY - 20, 24, 40);
+        ctx.fillRect(canvas.width - 64, pipeY - 20, 24, 40); ctx.strokeRect(canvas.width - 64, pipeY - 20, 24, 40);
+
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.5)';
+        ctx.strokeRect(20, 110, 80, 50);
+        ctx.strokeRect(canvas.width - 100, 110, 80, 50);
+        ctx.fillStyle = '#ef4444';
+        ctx.font = 'bold 10px monospace';
+        ctx.fillText('WARNING', 30, 125);
+        ctx.fillText('WARNING', canvas.width - 90, 125);
+
+        let cx = canvas.width * 0.5;
+        ctx.fillStyle = '#ff4d4d'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('DATA OVERLOAD!', cx, canvas.height - 75);
+        ctx.fillText('BOOST SPEED & CLEAR VIRUSES', cx, canvas.height - 55);
+
+        if (Math.random() < 0.035) {
+            gameState.viruses.push({
+                x: 40 + Math.random() * (canvas.width - 80),
+                y: 120 + Math.random() * (canvas.height - 260)
+            });
+        }
+
+        gameState.viruses.forEach((v) => {
+            ctx.fillStyle = '#ef4444'; ctx.shadowColor = '#ef4444'; ctx.shadowBlur = 10;
+            ctx.fillRect(v.x - 14, v.y - 14, 28, 28);
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(v.x - 14, v.y - 14, 28, 28);
+            ctx.beginPath();
+            ctx.moveTo(v.x - 6, v.y - 6); ctx.lineTo(v.x + 6, v.y + 6);
+            ctx.moveTo(v.x + 6, v.y - 6); ctx.lineTo(v.x - 6, v.y + 6);
+            ctx.stroke(); ctx.shadowBlur = 0;
+        });
+    }
+
+    if (gameState.currentPhase === 2) {
+        gameState.packets.forEach((p, index) => {
+            p.progress += p.speed;
+            let px = -20 + p.progress * (canvas.width + 40);
+            let py = canvas.height * 0.7 - p.progress * (canvas.height * 0.4);
+
+            ctx.save();
+            ctx.fillStyle = '#ffb800';
+            ctx.shadowColor = '#ffb800'; ctx.shadowBlur = 12;
+            ctx.beginPath(); ctx.arc(px, py, 10, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+
+            if (p.progress >= 1) {
+                gameState.score += 100;
+                gameState.packets.splice(index, 1);
+            }
+        });
+    }
+
+    // --- 第四關：符合主視覺圖四 ---
+    if (gameState.currentPhase === 4) {
+        let sx = canvas.width * 0.5, sy = canvas.height * 0.48;
+        
+        ctx.save();
+        ctx.shadowColor = '#c084fc'; ctx.shadowBlur = 35;
+        ctx.fillStyle = 'rgba(147, 51, 234, 0.9)';
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 5;
+
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 80);
+        ctx.lineTo(sx + 75, sy - 40);
+        ctx.lineTo(sx + 60, sy + 55);
+        ctx.lineTo(sx, sy + 90);
+        ctx.lineTo(sx - 60, sy + 55);
+        ctx.lineTo(sx - 75, sy - 40);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('AI', sx, sy + 10);
+        ctx.restore();
+
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 17px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('AI 護盾：全自動防禦中', sx, sy + 130);
+
+        for (let i = gameState.aiPulses.length - 1; i >= 0; i--) {
+            let p = gameState.aiPulses[i];
+            ctx.save();
+            ctx.strokeStyle = `rgba(240, 171, 252, ${p.alpha})`; ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+
+            p.radius += 10; p.alpha -= 0.04;
+            if (p.alpha <= 0) gameState.aiPulses.splice(i, 1);
+        }
+
+        for (let i = gameState.shatterParticles.length - 1; i >= 0; i--) {
+            let sp = gameState.shatterParticles[i];
+            sp.x += sp.vx; sp.y += sp.vy; sp.alpha -= 0.03;
+
+            ctx.save();
+            ctx.fillStyle = `rgba(240, 171, 252, ${sp.alpha})`;
+            ctx.shadowColor = '#c084fc'; ctx.shadowBlur = 8;
+            ctx.beginPath(); ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+
+            if (sp.alpha <= 0) gameState.shatterParticles.splice(i, 1);
+        }
+
+        gameState.score += 20;
+    }
+
+    document.getElementById('score').innerText = gameState.score;
+    requestAnimationFrame(update);
+}
+
+function getPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return { x: clientX - rect.left, y: clientY - rect.top };
+}
+
+function handleStart(e) {
+    if (gameState.isGameOver) return;
+    const pos = getPos(e);
+
+    if (gameState.currentPhase === 1) {
+        gameState.nodes.forEach(node => {
+            if (Math.hypot(node.x - pos.x, node.y - pos.y) < 40) {
+                gameState.isDrawing = true;
+                node.connected = true;
+                gameState.drawingPath = [{ x: node.x, y: node.y }];
+                gameState.currentTouchPos = pos;
+            }
+        });
+    } else if (gameState.currentPhase === 3) {
+        for (let i = gameState.viruses.length - 1; i >= 0; i--) {
+            let v = gameState.viruses[i];
+            if (Math.hypot(v.x - pos.x, v.y - pos.y) < 48) {
+                gameState.viruses.splice(i, 1);
+                gameState.score += 300;
+                gameState.userStats.virusCleared++;
+                break;
+            }
+        }
+    } else if (gameState.currentPhase === 4) {
+        triggerAiShieldPulse();
+        gameState.score += 150;
+    }
+}
+
+function handleMove(e) {
+    if (!gameState.isDrawing || gameState.currentPhase !== 1) return;
+    const pos = getPos(e);
+    gameState.drawingPath.push(pos);
+    gameState.currentTouchPos = pos;
+
+    gameState.nodes.forEach(node => {
+        if (!node.connected && Math.hypot(node.x - pos.x, node.y - pos.y) < 35) {
+            node.connected = true;
+            gameState.score += 300;
+        }
+    });
+}
+
+function handleEnd() {
+    if (gameState.currentPhase === 1 && gameState.isDrawing) {
+        gameState.isDrawing = false;
+        gameState.currentTouchPos = null;
+        if (!gameState.nodes.every(n => n.connected)) {
+            gameState.nodes.forEach((n, idx) => { if(idx > 0) n.connected = false; });
+            gameState.drawingPath = [{ x: gameState.nodes[0].x, y: gameState.nodes[0].y }];
+        }
+    }
+}
+
+canvas.addEventListener('mousedown', handleStart);
+canvas.addEventListener('mousemove', handleMove);
+window.addEventListener('mouseup', handleEnd);
+
+canvas.addEventListener('touchstart', (e) => { handleStart(e); e.preventDefault(); }, {passive: false});
+canvas.addEventListener('touchmove', (e) => { handleMove(e); e.preventDefault(); }, {passive: false});
+window.addEventListener('touchend', handleEnd);
+
+actionBtn.addEventListener('click', () => {
+    if (gameState.currentPhase === 2) {
+        gameState.cpsGauge += 3.0;
+        gameState.userStats.maxClicks++;
+        gameState.packets.push({ progress: 0, speed: 0.035 });
+    }
+});
+
+function endGame() {
+    gameState.isGameOver = true;
+    
+    document.getElementById('stat-network').innerText = gameState.userStats.networkCoverage + "% 涵蓋率";
+    
+    const calculatedSpeed = (gameState.userStats.maxClicks * 3.5).toFixed(1);
+    document.getElementById('stat-speed').innerText = calculatedSpeed + " Gbps";
+    
+    const secElement = document.getElementById('stat-security');
+    if (gameState.userStats.virusCleared > 0) {
+        secElement.innerText = "完美攔截 " + gameState.userStats.virusCleared + " 個威脅";
+        secElement.style.color = "#10b981";
+    } else {
+        secElement.innerText = "未清除威脅";
+        secElement.style.color = "#ef4444";
+    }
+    
+    const aiElement = document.getElementById('stat-ai');
+    if (gameState.userStats.aiTriggered) {
+        aiElement.innerText = "全自動智駕已啟動";
+        aiElement.style.color = "#a855f7";
+    } else {
+        aiElement.innerText = "未啟動 (手動負擔過高)";
+        aiElement.style.color = "#ef4444";
+    }
+    
+    const rankText = document.getElementById('rankText');
+    if (gameState.score >= 4500) {
+        rankText.innerText = "SS 級：HPE 數位轉型大師";
+        rankText.style.color = "#01a982";
+    } else if (gameState.score >= 2000) {
+        rankText.innerText = "S 級：HPE 架構專家";
+        rankText.style.color = "#a855f7";
+    } else {
+        rankText.innerText = "A 級：數位潛力新手";
+        rankText.style.color = "#38bdf8";
+    }
+
+    document.getElementById('result-modal').style.display = 'flex';
+    document.getElementById('finalScore').innerText = gameState.score + " PTS";
+}
+
+initPhase(1);
+update();
+</script>
+</body>
+</html>
